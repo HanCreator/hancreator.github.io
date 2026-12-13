@@ -1,0 +1,1927 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>뿅망치 미로 대격돌!</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link href="https://fonts.googleapis.com/css2?family=Jua&family=Noto+Sans+KR:wght@500;700;900&display=swap" rel="stylesheet">
+    <style>
+        body {
+            font-family: 'Jua', 'Noto Sans KR', sans-serif;
+            user-select: none;
+            -webkit-user-select: none;
+            overflow-x: hidden;
+            background-color: #1e293b;
+        }
+        .arcade-btn {
+            transition: all 0.1s ease;
+            box-shadow: 0 5px 0 rgba(0,0,0,0.35);
+        }
+        .arcade-btn:active {
+            transform: translateY(4px);
+            box-shadow: 0 1px 0 rgba(0,0,0,0.35);
+        }
+        canvas {
+            display: block;
+            touch-action: none;
+        }
+        @keyframes pulse-fast {
+            0%, 100% { transform: scale(1); }
+            50% { transform: scale(1.06); }
+        }
+        .animate-pulse-fast {
+            animation: pulse-fast 1s infinite;
+        }
+    </style>
+</head>
+<body class="min-h-screen flex flex-col items-center justify-center p-2 sm:p-4 text-slate-800">
+
+    <!-- 메인 게임 컨테이너 -->
+    <div id="game-wrapper" class="w-full max-w-4xl bg-amber-50 rounded-3xl shadow-2xl border-4 border-amber-500 overflow-hidden flex flex-col">
+        
+        <!-- 상단 HUD (게임 중 표시) -->
+        <header id="hud" class="hidden bg-slate-900 text-white px-3 py-2 sm:px-5 sm:py-3 flex flex-wrap items-center justify-between gap-2 border-b-4 border-amber-500">
+            <!-- 타이머 -->
+            <div class="flex items-center gap-2 bg-slate-800 px-3 py-1.5 rounded-2xl border-2 border-amber-400">
+                <span class="text-amber-400 text-sm sm:text-base">⏱️ 남은 시간</span>
+                <span id="timer-display" class="text-xl sm:text-2xl font-black tracking-wider text-white">05:00</span>
+                <button id="btn-end-early" title="즉시 결과 보기" class="ml-1 text-xs bg-rose-600 hover:bg-rose-500 text-white px-2 py-1 rounded-lg transition">
+                    종료
+                </button>
+            </div>
+
+            <!-- 캐릭터별 점수 및 피격 횟수 현황 -->
+            <div id="scoreboard" class="flex flex-1 justify-end gap-2 sm:gap-3 flex-wrap">
+                <!-- JS에서 동적 생성 -->
+            </div>
+        </header>
+
+        <!-- 캔버스 & 오버레이 영역 -->
+        <div class="relative w-full aspect-[4/3] sm:aspect-[16/10] bg-stone-800 flex items-center justify-center overflow-hidden">
+            <canvas id="gameCanvas" class="w-full h-full"></canvas>
+
+            <!-- 1. 시작 화면 오버레이 -->
+            <div id="start-screen" class="absolute inset-0 bg-gradient-to-b from-amber-100/95 via-orange-50/95 to-amber-200/95 backdrop-blur-sm flex flex-col items-center justify-between p-4 sm:p-6 overflow-y-auto">
+                <div class="text-center mt-1">
+                    <div class="inline-block bg-rose-600 text-white text-xs sm:text-sm px-3 py-1 rounded-full mb-1 shadow">
+                        🔨 5분 제한! 벽돌 미로 뿅망치 추격전
+                    </div>
+                    <h1 class="text-3xl sm:text-5xl text-slate-900 drop-shadow-sm tracking-tight">
+                        뿅망치 미로 대격돌!
+                    </h1>
+                    <p class="text-slate-600 text-xs sm:text-sm mt-1">
+                        플레이어 헌터가 되어 도망치는 <b>트럼프·푸틴·네타냐후</b>를 뿅망치로 때리면 <span class="text-rose-600 font-bold">+1,000점</span>! (플레이어는 맞지 않습니다)
+                    </p>
+                </div>
+
+                <!-- 게임 모드 및 헌터 안내 카드 -->
+                <div class="w-full max-w-xl bg-white/90 rounded-2xl p-3 sm:p-4 shadow-md border-2 border-amber-300 my-2">
+                    <div class="flex flex-col sm:flex-row items-center justify-between gap-2 mb-3">
+                        <span class="text-base sm:text-lg text-slate-800">🎮 플레이어 인원 선택</span>
+                        <div class="flex gap-2 w-full sm:w-auto">
+                            <button id="mode-1p" class="flex-1 sm:flex-none px-4 py-1.5 rounded-xl text-sm sm:text-base bg-blue-600 text-white font-bold shadow">
+                                1인용 (1P 단독)
+                            </button>
+                            <button id="mode-2p" class="flex-1 sm:flex-none px-4 py-1.5 rounded-xl text-sm sm:text-base bg-slate-200 text-slate-700 font-bold hover:bg-slate-300">
+                                2인용 (1P vs 2P)
+                            </button>
+                        </div>
+                    </div>
+
+                    <!-- 플레이어 헌터 vs 도망자 3인방 구성 소개 -->
+                    <div class="grid grid-cols-2 gap-2 sm:gap-3 mb-2">
+                        <!-- 플레이어 헌터 카드 -->
+                        <div class="bg-blue-50/90 border-2 border-blue-300 rounded-2xl p-2.5 flex flex-col items-center justify-center">
+                            <div class="text-xs font-bold text-blue-700 mb-1">🔨 무적 추격자 (플레이어)</div>
+                            <div class="flex items-center justify-center gap-3">
+                                <div class="flex flex-col items-center">
+                                    <canvas id="preview-p1" width="64" height="64" class="w-12 h-12 sm:w-14 sm:h-14"></canvas>
+                                    <span class="text-xs font-bold text-blue-700 mt-0.5">1P 블루 헌터</span>
+                                </div>
+                                <div id="p2-preview-box" class="hidden flex flex-col items-center">
+                                    <canvas id="preview-p2" width="64" height="64" class="w-12 h-12 sm:w-14 sm:h-14"></canvas>
+                                    <span class="text-xs font-bold text-rose-600 mt-0.5">2P 레드 헌터</span>
+                                </div>
+                            </div>
+                        </div>
+
+                        <!-- 도망다니는 3명의 타겟 카드 -->
+                        <div class="bg-amber-50/90 border-2 border-amber-300 rounded-2xl p-2.5 flex flex-col items-center justify-center">
+                            <div class="text-xs font-bold text-amber-800 mb-1">🏃 미로 속 도망자 3인방</div>
+                            <div class="flex items-center justify-center gap-1">
+                                <div class="flex flex-col items-center">
+                                    <canvas id="preview-trump" width="54" height="54" class="w-10 h-10 sm:w-12 sm:h-12"></canvas>
+                                    <span class="text-[11px] font-bold text-slate-700">트럼프</span>
+                                </div>
+                                <div class="flex flex-col items-center">
+                                    <canvas id="preview-putin" width="54" height="54" class="w-10 h-10 sm:w-12 sm:h-12"></canvas>
+                                    <span class="text-[11px] font-bold text-slate-700">푸틴</span>
+                                </div>
+                                <div class="flex flex-col items-center">
+                                    <canvas id="preview-netanyahu" width="54" height="54" class="w-10 h-10 sm:w-12 sm:h-12"></canvas>
+                                    <span class="text-[11px] font-bold text-slate-700">네타냐후</span>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- 조작법 안내 -->
+                    <div id="controls-guide" class="mt-2 pt-2 border-t border-slate-200 text-xs sm:text-sm text-slate-600 flex flex-wrap justify-center gap-x-4 gap-y-1">
+                        <span>🔵 <b>1P 이동:</b> 방향키 / WASD</span>
+                        <span>🔨 <b>뿅망치:</b> Space / Enter</span>
+                        <span>💨 <b>방귀 폭탄(+3,000점):</b> E 또는 F키</span>
+                        <span class="text-rose-600 font-bold">💣 지뢰(-5,000점) 주의! 🏆 50,000점 조기 종료!</span>
+                    </div>
+                </div>
+
+                <!-- 시작 버튼 -->
+                <button id="btn-start" class="arcade-btn animate-pulse-fast bg-gradient-to-r from-rose-500 to-amber-500 hover:from-rose-600 hover:to-amber-600 text-white text-xl sm:text-2xl px-10 py-3 rounded-2xl border-2 border-white">
+                    🔨 추격전 시작!
+                </button>
+            </div>
+
+            <!-- 2. 결과 발표 모달 (구급차 이송 및 병원 완치 퇴원 애니메이션 이후 표시) -->
+            <div id="result-screen" class="hidden absolute inset-0 bg-slate-900/85 backdrop-blur-sm flex flex-col items-center justify-center p-4 text-center z-20">
+                <div class="bg-white rounded-3xl max-w-md w-full p-5 sm:p-6 border-4 border-amber-400 shadow-2xl">
+                    <div id="result-subtitle" class="text-sm text-amber-600 font-bold mb-1">⏱️ 5분 경기 종료!</div>
+                    <h2 id="winner-title" class="text-2xl sm:text-3xl text-slate-900 mb-3">🏆 1P 블루 헌터 승리!</h2>
+                    
+                    <div id="hospital-banner" class="bg-emerald-50 border-2 border-emerald-300 rounded-2xl p-3 mb-4 text-emerald-800 text-xs sm:text-sm">
+                        🏥 가장 많이 맞은 <b id="victim-name">푸틴</b>(이)가 구급차에 실려갔다가 <b>뿅망치 종합병원</b>에서 치료를 받고 무사히 퇴원했습니다!
+                    </div>
+
+                    <!-- 플레이어 점수 순위표 -->
+                    <div class="text-xs font-bold text-slate-500 text-left mb-1">🎯 플레이어 최종 점수</div>
+                    <div id="final-rankings" class="space-y-2 mb-4 text-left">
+                        <!-- JS 동적 생성 -->
+                    </div>
+
+                    <!-- 도망자 3인방 피격 현황 -->
+                    <div class="text-xs font-bold text-slate-500 text-left mb-1">🤕 도망자 3인방 피격 기록</div>
+                    <div id="target-summary" class="grid grid-cols-3 gap-2 mb-5 text-center">
+                        <!-- JS 동적 생성 -->
+                    </div>
+
+                    <button id="btn-restart" class="arcade-btn w-full bg-amber-500 hover:bg-amber-600 text-white text-xl py-3 rounded-2xl">
+                        🔄 다시 한판 하기
+                    </button>
+                </div>
+            </div>
+        </div>
+
+        <!-- 모바일 / 터치 전용 하단 컨트롤 패드 (모바일 또는 마우스 클릭 보조용) -->
+        <div id="touch-controls" class="hidden bg-slate-800 p-3 flex items-center justify-between sm:hidden border-t-2 border-slate-700">
+            <!-- 십자 패드 -->
+            <div class="grid grid-cols-3 gap-1.5 w-36 h-36">
+                <div></div>
+                <button data-dir="up" class="dpad-btn bg-slate-700 active:bg-amber-500 text-white rounded-xl flex items-center justify-center text-xl shadow">▲</button>
+                <div></div>
+                <button data-dir="left" class="dpad-btn bg-slate-700 active:bg-amber-500 text-white rounded-xl flex items-center justify-center text-xl shadow">◀</button>
+                <div class="bg-slate-900 rounded-xl flex items-center justify-center text-xs text-slate-500">이동</div>
+            <!-- 우측 액션 버튼 (뿅망치 + 방귀 폭탄) -->
+            <div class="flex items-center gap-2">
+                <button id="btn-touch-fart" class="arcade-btn w-20 h-20 rounded-full bg-gradient-to-br from-lime-500 to-emerald-600 text-white flex flex-col items-center justify-center border-4 border-lime-200 shadow-lg">
+                    <span class="text-2xl">💨</span>
+                    <span class="text-xs font-bold mt-0.5">방귀!</span>
+                </button>
+                <button id="btn-touch-hammer" class="arcade-btn w-24 h-24 rounded-full bg-gradient-to-br from-rose-500 to-amber-500 text-white flex flex-col items-center justify-center border-4 border-amber-200 shadow-lg">
+                    <span class="text-3xl">🔨</span>
+                    <span class="text-xs font-bold mt-0.5">뿅망치!</span>
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        /**
+         * ============================================================================
+         * 1. 사운드 합성기 (Web Audio API - 외부 오디오 파일 없이 효과음 생성)
+         * ============================================================================
+         */
+        class SoundEffects {
+            constructor() {
+                this.ctx = null;
+            }
+
+            init() {
+                if (!this.ctx) {
+                    const AudioContext = window.AudioContext || window.webkitAudioContext;
+                    this.ctx = new AudioContext();
+                }
+                if (this.ctx.state === 'suspended') {
+                    this.ctx.resume();
+                }
+            }
+
+            // 뿅망치 휘두르는 소리 ("휘익-")
+            playSwing() {
+                if (!this.ctx) return;
+                const now = this.ctx.currentTime;
+                const osc = this.ctx.createOscillator();
+                const gain = this.ctx.createGain();
+                osc.type = 'sine';
+                osc.frequency.setValueAtTime(320, now);
+                osc.frequency.exponentialRampToValueAtTime(120, now + 0.12);
+                gain.gain.setValueAtTime(0.15, now);
+                gain.gain.exponentialRampToValueAtTime(0.01, now + 0.12);
+                osc.connect(gain);
+                gain.connect(this.ctx.destination);
+                osc.start(now);
+                osc.stop(now + 0.12);
+            }
+
+            // 뿅망치 타격 소리 ("뿅!")
+            playBonk() {
+                if (!this.ctx) return;
+                const now = this.ctx.currentTime;
+                const osc = this.ctx.createOscillator();
+                const gain = this.ctx.createGain();
+                osc.type = 'triangle';
+                osc.frequency.setValueAtTime(220, now);
+                osc.frequency.exponentialRampToValueAtTime(680, now + 0.08);
+                osc.frequency.exponentialRampToValueAtTime(180, now + 0.22);
+
+                gain.gain.setValueAtTime(0.35, now);
+                gain.gain.exponentialRampToValueAtTime(0.01, now + 0.24);
+
+                osc.connect(gain);
+                gain.connect(this.ctx.destination);
+                osc.start(now);
+                osc.stop(now + 0.25);
+            }
+
+            // 구급차 사이렌 소리 ("삐뽀삐뽀")
+            playSiren() {
+                if (!this.ctx) return;
+                const now = this.ctx.currentTime;
+                for (let i = 0; i < 6; i++) {
+                    const osc = this.ctx.createOscillator();
+                    const gain = this.ctx.createGain();
+                    osc.type = 'sawtooth';
+                    const freq = i % 2 === 0 ? 780 : 580;
+                    osc.frequency.setValueAtTime(freq, now + i * 0.35);
+
+                    gain.gain.setValueAtTime(0.12, now + i * 0.35);
+                    gain.gain.exponentialRampToValueAtTime(0.01, now + (i + 1) * 0.35);
+
+                    osc.connect(gain);
+                    gain.connect(this.ctx.destination);
+                    osc.start(now + i * 0.35);
+                    osc.stop(now + (i + 1) * 0.35);
+                }
+            }
+
+            // 병원 완치 퇴원 팡파르 소리 ("빠밤~!")
+            playHeal() {
+                if (!this.ctx) return;
+                const now = this.ctx.currentTime;
+                const notes = [523.25, 659.25, 783.99, 1046.5];
+                notes.forEach((freq, idx) => {
+                    const osc = this.ctx.createOscillator();
+                    const gain = this.ctx.createGain();
+                    osc.type = 'triangle';
+                    osc.frequency.setValueAtTime(freq, now + idx * 0.12);
+                    gain.gain.setValueAtTime(0.2, now + idx * 0.12);
+                    gain.gain.exponentialRampToValueAtTime(0.01, now + idx * 0.12 + 0.35);
+                    osc.connect(gain);
+                    gain.connect(this.ctx.destination);
+                    osc.start(now + idx * 0.12);
+                    osc.stop(now + idx * 0.12 + 0.36);
+                });
+            }
+
+            // 방귀 뀌는 소리 ("뿌우웅~")
+            playFart() {
+                if (!this.ctx) return;
+                const now = this.ctx.currentTime;
+                const osc = this.ctx.createOscillator();
+                const gain = this.ctx.createGain();
+                osc.type = 'sawtooth';
+                osc.frequency.setValueAtTime(145, now);
+                osc.frequency.linearRampToValueAtTime(95, now + 0.14);
+                osc.frequency.linearRampToValueAtTime(125, now + 0.26);
+                osc.frequency.exponentialRampToValueAtTime(65, now + 0.48);
+
+                gain.gain.setValueAtTime(0.26, now);
+                gain.gain.exponentialRampToValueAtTime(0.01, now + 0.5);
+
+                osc.connect(gain);
+                gain.connect(this.ctx.destination);
+                osc.start(now);
+                osc.stop(now + 0.52);
+            }
+
+            // 지뢰 폭발 소리 ("콰광!!")
+            playExplosion() {
+                if (!this.ctx) return;
+                const now = this.ctx.currentTime;
+                const osc = this.ctx.createOscillator();
+                const gain = this.ctx.createGain();
+                osc.type = 'sawtooth';
+                osc.frequency.setValueAtTime(160, now);
+                osc.frequency.exponentialRampToValueAtTime(32, now + 0.45);
+
+                gain.gain.setValueAtTime(0.38, now);
+                gain.gain.exponentialRampToValueAtTime(0.01, now + 0.48);
+
+                osc.connect(gain);
+                gain.connect(this.ctx.destination);
+                osc.start(now);
+                osc.stop(now + 0.5);
+            }
+        }
+
+        const sfx = new SoundEffects();
+
+        /**
+         * ============================================================================
+         * 2. 벽돌 미로 맵 (15열 x 11행) 및 캐릭터/규칙 설정
+         *    1 = 벽돌 벽, 0 = 이동 통로
+         * ============================================================================
+         */
+        const MAZE_GRID = [
+            [1,1,1,1,1,1,1,1,1,1,1,1,1,1,1],
+            [1,0,0,0,0,0,1,0,0,0,0,0,0,0,1],
+            [1,0,1,1,0,1,1,0,1,1,0,1,1,0,1],
+            [1,0,1,0,0,0,0,0,0,0,0,0,1,0,1],
+            [1,0,0,0,1,1,0,1,0,1,1,0,0,0,1],
+            [1,0,1,0,0,0,0,0,0,0,0,0,1,0,1],
+            [1,0,0,0,1,1,0,1,0,1,1,0,0,0,1],
+            [1,0,1,0,0,0,0,0,0,0,0,0,1,0,1],
+            [1,0,1,1,0,1,1,0,1,1,0,1,1,0,1],
+            [1,0,0,0,0,0,1,0,0,0,0,0,0,0,1],
+            [1,1,1,1,1,1,1,1,1,1,1,1,1,1,1]
+        ];
+
+        const MAZE_ROWS = MAZE_GRID.length;
+        const MAZE_COLS = MAZE_GRID[0].length;
+        const GAME_DURATION_SECONDS = 300; // 5분 = 300초
+        const POINTS_PER_HIT = 1000;       // 뿅망치 1회 타격당 1,000점
+        const POINTS_PER_FART = 3000;      // 방귀 폭탄 적중당 3,000점
+        const PENALTY_MINE = 5000;         // 지뢰 접촉 시 -5,000점
+        const TARGET_WIN_SCORE = 50000;    // 50,000점 달성 시 즉시 종료
+
+        // 미로 내 사라졌다 나타나는 지뢰 좌표 목록 (스폰 지점을 피한 통로)
+        const MINE_SPOTS = [
+            { col: 4, row: 1 },
+            { col: 10, row: 1 },
+            { col: 3, row: 3 },
+            { col: 11, row: 3 },
+            { col: 7, row: 3 },
+            { col: 3, row: 7 },
+            { col: 11, row: 7 },
+            { col: 5, row: 9 },
+            { col: 10, row: 9 }
+        ];
+
+        // 플레이어 헌터 캐릭터 정의 (무적 추격자)
+        const HUNTER_DEFS = {
+            p1: {
+                id: 'p1',
+                name: '1P 헌터',
+                capColor: '#2563eb',
+                shirtColor: '#3b82f6',
+                skinColor: '#fed7aa',
+                spawn: { col: 1, row: 1 }
+            },
+            p2: {
+                id: 'p2',
+                name: '2P 헌터',
+                capColor: '#dc2626',
+                shirtColor: '#ef4444',
+                skinColor: '#fde68a',
+                spawn: { col: 13, row: 9 }
+            }
+        };
+
+        // 도망다니는 타겟 NPC 3인방 메타데이터
+        const TARGET_DEFS = {
+            trump: {
+                id: 'trump',
+                name: '트럼프',
+                suitColor: '#1e3a8a',
+                tieColor: '#ef4444',
+                hairColor: '#facc15',
+                skinColor: '#fed7aa',
+                spawn: { col: 13, row: 1 }
+            },
+            putin: {
+                id: 'putin',
+                name: '푸틴',
+                suitColor: '#1f2937',
+                tieColor: '#991b1b',
+                hairColor: '#e5e7eb',
+                skinColor: '#fde68a',
+                spawn: { col: 1, row: 9 }
+            },
+            netanyahu: {
+                id: 'netanyahu',
+                name: '네타냐후',
+                suitColor: '#0f172a',
+                tieColor: '#2563eb',
+                hairColor: '#cbd5e1',
+                skinColor: '#ffedd5',
+                spawn: { col: 7, row: 5 }
+            }
+        };
+
+        /**
+         * ============================================================================
+         * 3. 게임 상태 관리
+         * ============================================================================
+         */
+        const state = {
+            phase: 'START', // 'START' | 'PLAYING' | 'ENDING_AMBULANCE' | 'ENDING_HOSPITAL' | 'RESULT'
+            mode: '1P',     // '1P' | '2P'
+            timeRemaining: GAME_DURATION_SECONDS,
+            lastTimestamp: 0,
+            players: [],    // 1P, (2P) 헌터 배열
+            targets: [],    // 트럼프, 푸틴, 네타냐후 타겟 배열
+            mines: [],      // 사라졌다 나타나는 지뢰 배열
+            fartClouds: [], // 5초간 지속되는 방귀 폭탄 배열
+            particles: [],  // "+1,000점", "-5,000점", "+3,000점" 이펙트 텍스트
+            endingReason: 'TIME_UP', // 'TIME_UP' | 'SCORE_50K'
+            endingData: null,
+            keys: {},
+            touchDir: null
+        };
+
+        const canvas = document.getElementById('gameCanvas');
+        const ctx = canvas.getContext('2d');
+
+        /**
+         * ============================================================================
+         * 4. 플레이어 헌터 & 타겟 캐릭터 렌더링 함수
+         * ============================================================================
+         */
+        // 4-1. 뿅망치를 든 플레이어 헌터 그리기 (절대 맞지 않음)
+        function drawHunterPortrait(targetCtx, hunterKey, x, y, radius, options = {}) {
+            const def = HUNTER_DEFS[hunterKey];
+            const {
+                facing = 1,
+                walkCycle = 0,
+                swingProgress = 0,
+                label = ''
+            } = options;
+
+            targetCtx.save();
+            targetCtx.translate(x, y);
+
+            const bobY = Math.abs(Math.sin(walkCycle)) * -3.5;
+
+            // 바닥 그림자
+            targetCtx.fillStyle = 'rgba(0, 0, 0, 0.28)';
+            targetCtx.beginPath();
+            targetCtx.ellipse(0, radius * 0.85, radius * 0.72, radius * 0.25, 0, 0, Math.PI * 2);
+            targetCtx.fill();
+
+            targetCtx.translate(0, bobY);
+
+            // 몸통 (스포티한 헌터 조끼/티셔츠)
+            targetCtx.fillStyle = def.shirtColor;
+            targetCtx.beginPath();
+            targetCtx.roundRect(-radius * 0.54, radius * 0.15, radius * 1.08, radius * 0.7, 9);
+            targetCtx.fill();
+
+            // 가슴 번호표
+            targetCtx.fillStyle = '#ffffff';
+            targetCtx.font = `bold ${Math.max(10, radius * 0.42)}px "Jua", sans-serif`;
+            targetCtx.textAlign = 'center';
+            targetCtx.fillText(hunterKey.toUpperCase(), 0, radius * 0.62);
+
+            // 얼굴
+            targetCtx.fillStyle = def.skinColor;
+            targetCtx.strokeStyle = '#78350f';
+            targetCtx.lineWidth = 1.5;
+            targetCtx.beginPath();
+            targetCtx.arc(0, -radius * 0.12, radius * 0.54, 0, Math.PI * 2);
+            targetCtx.fill();
+            targetCtx.stroke();
+
+            // 야구 모자
+            targetCtx.fillStyle = def.capColor;
+            targetCtx.beginPath();
+            targetCtx.arc(0, -radius * 0.24, radius * 0.55, Math.PI, 0);
+            targetCtx.fill();
+
+            // 모자 챙 (바라보는 방향으로 돌출)
+            targetCtx.beginPath();
+            targetCtx.roundRect(facing === 1 ? -radius * 0.1 : -radius * 0.75, -radius * 0.3, radius * 0.85, radius * 0.15, 4);
+            targetCtx.fill();
+
+            // 눈과 자신만만한 미소
+            const eyeOffsetX = facing * radius * 0.12;
+            targetCtx.fillStyle = '#0f172a';
+            targetCtx.beginPath();
+            targetCtx.arc(-radius * 0.16 + eyeOffsetX, -radius * 0.1, radius * 0.075, 0, Math.PI * 2);
+            targetCtx.arc(radius * 0.2 + eyeOffsetX, -radius * 0.1, radius * 0.075, 0, Math.PI * 2);
+            targetCtx.fill();
+
+            targetCtx.strokeStyle = '#9a3412';
+            targetCtx.lineWidth = 2;
+            targetCtx.beginPath();
+            targetCtx.arc(eyeOffsetX, radius * 0.05, radius * 0.16, 0.15 * Math.PI, 0.85 * Math.PI);
+            targetCtx.stroke();
+
+            // 대형 뿅망치 렌더링
+            targetCtx.save();
+            const handX = facing * radius * 0.55;
+            const handY = radius * 0.25;
+            targetCtx.translate(handX, handY);
+
+            const baseAngle = facing === 1 ? -0.35 : Math.PI + 0.35;
+            const swingDelta = facing === 1
+                ? Math.sin(swingProgress * Math.PI) * 1.75
+                : -Math.sin(swingProgress * Math.PI) * 1.75;
+            targetCtx.rotate(baseAngle + swingDelta);
+
+            // 망치 자루
+            targetCtx.fillStyle = '#fde047';
+            targetCtx.strokeStyle = '#ca8a04';
+            targetCtx.lineWidth = 1.5;
+            targetCtx.beginPath();
+            targetCtx.roundRect(-3.5, -radius * 0.85, 7, radius * 0.88, 3);
+            targetCtx.fill();
+            targetCtx.stroke();
+
+            // 대형 뿅망치 머리
+            const headY = -radius * 0.88;
+            targetCtx.fillStyle = '#ef4444';
+            targetCtx.strokeStyle = '#991b1b';
+            targetCtx.beginPath();
+            targetCtx.roundRect(-radius * 0.44, headY - radius * 0.25, radius * 0.88, radius * 0.5, 7);
+            targetCtx.fill();
+            targetCtx.stroke();
+
+            // 주름 디테일
+            targetCtx.strokeStyle = '#fca5a5';
+            targetCtx.beginPath();
+            targetCtx.moveTo(-radius * 0.18, headY - radius * 0.22);
+            targetCtx.lineTo(-radius * 0.18, headY + radius * 0.22);
+            targetCtx.moveTo(radius * 0.18, headY - radius * 0.22);
+            targetCtx.lineTo(radius * 0.18, headY + radius * 0.22);
+            targetCtx.stroke();
+
+            // 노란 타격 면
+            targetCtx.fillStyle = '#facc15';
+            targetCtx.fillRect(-radius * 0.48, headY - radius * 0.2, 5, radius * 0.4);
+            targetCtx.fillRect(radius * 0.43, headY - radius * 0.2, 5, radius * 0.4);
+
+            targetCtx.restore();
+
+            // 상단 플레이어 이름표
+            if (label) {
+                const tagY = -radius * 0.95;
+                targetCtx.font = 'bold 12px "Jua", sans-serif';
+                const textW = targetCtx.measureText(label).width + 10;
+                targetCtx.fillStyle = def.capColor;
+                targetCtx.beginPath();
+                targetCtx.roundRect(-textW / 2, tagY - 12, textW, 17, 6);
+                targetCtx.fill();
+
+                targetCtx.fillStyle = '#ffffff';
+                targetCtx.textAlign = 'center';
+                targetCtx.fillText(label, 0, tagY + 1);
+            }
+
+            targetCtx.restore();
+        }
+
+        // 4-2. 도망다니는 타겟 캐릭터 그리기 (트럼프, 푸틴, 네타냐후 - 뿅망치 없음, 맞을수록 이마 혹 성장 & 퇴원 시 반창고)
+        function drawTargetPortrait(targetCtx, charKey, x, y, radius, options = {}) {
+            const def = TARGET_DEFS[charKey];
+            const {
+                hits = 0,
+                facing = 1,
+                walkCycle = 0,
+                isStunned = false,
+                hasBandage = false, // 병원 치료 후 퇴원 시 이마 반창고
+                isHappy = false,    // 완치 퇴원 후 밝은 표정
+                label = ''
+            } = options;
+
+            targetCtx.save();
+            targetCtx.translate(x, y);
+
+            const bobY = Math.abs(Math.sin(walkCycle)) * -3.5;
+
+            // 바닥 그림자
+            targetCtx.fillStyle = 'rgba(0, 0, 0, 0.25)';
+            targetCtx.beginPath();
+            targetCtx.ellipse(0, radius * 0.85, radius * 0.72, radius * 0.25, 0, 0, Math.PI * 2);
+            targetCtx.fill();
+
+            targetCtx.translate(0, bobY);
+
+            // 몸통 (정장 + 셔츠 + 넥타이)
+            targetCtx.fillStyle = def.suitColor;
+            targetCtx.beginPath();
+            targetCtx.roundRect(-radius * 0.55, radius * 0.15, radius * 1.1, radius * 0.72, 8);
+            targetCtx.fill();
+
+            targetCtx.fillStyle = '#ffffff';
+            targetCtx.beginPath();
+            targetCtx.moveTo(-radius * 0.2, radius * 0.18);
+            targetCtx.lineTo(radius * 0.2, radius * 0.18);
+            targetCtx.lineTo(0, radius * 0.62);
+            targetCtx.closePath();
+            targetCtx.fill();
+
+            targetCtx.fillStyle = def.tieColor;
+            targetCtx.beginPath();
+            targetCtx.moveTo(-radius * 0.08, radius * 0.2);
+            targetCtx.lineTo(radius * 0.08, radius * 0.2);
+            targetCtx.lineTo(radius * 0.11, radius * 0.72);
+            targetCtx.lineTo(0, radius * 0.82);
+            targetCtx.lineTo(-radius * 0.11, radius * 0.72);
+            targetCtx.closePath();
+            targetCtx.fill();
+
+            // 얼굴
+            targetCtx.fillStyle = def.skinColor;
+            targetCtx.strokeStyle = '#78350f';
+            targetCtx.lineWidth = 1.5;
+            targetCtx.beginPath();
+            targetCtx.arc(0, -radius * 0.12, radius * 0.56, 0, Math.PI * 2);
+            targetCtx.fill();
+            targetCtx.stroke();
+
+            // 헤어스타일
+            if (charKey === 'trump') {
+                targetCtx.fillStyle = def.hairColor;
+                targetCtx.beginPath();
+                targetCtx.moveTo(-radius * 0.58, -radius * 0.25);
+                targetCtx.quadraticCurveTo(-radius * 0.65, -radius * 0.85, 0.1 * radius, -radius * 0.78);
+                targetCtx.quadraticCurveTo(radius * 0.75, -radius * 0.75, radius * 0.62, -radius * 0.35);
+                targetCtx.quadraticCurveTo(radius * 0.2, -radius * 0.45, -radius * 0.58, -radius * 0.25);
+                targetCtx.fill();
+            } else if (charKey === 'putin') {
+                targetCtx.fillStyle = def.hairColor;
+                targetCtx.beginPath();
+                targetCtx.arc(-radius * 0.48, -radius * 0.25, radius * 0.16, 0, Math.PI * 2);
+                targetCtx.arc(radius * 0.48, -radius * 0.25, radius * 0.16, 0, Math.PI * 2);
+                targetCtx.fill();
+            } else if (charKey === 'netanyahu') {
+                targetCtx.fillStyle = def.hairColor;
+                targetCtx.beginPath();
+                targetCtx.arc(0, -radius * 0.22, radius * 0.57, Math.PI * 1.08, Math.PI * 1.92);
+                targetCtx.lineTo(radius * 0.55, -radius * 0.38);
+                targetCtx.quadraticCurveTo(0, -radius * 0.52, -radius * 0.55, -radius * 0.38);
+                targetCtx.closePath();
+                targetCtx.fill();
+            }
+
+            // 눈 & 표정
+            const eyeOffsetX = facing * radius * 0.08;
+            if (isStunned) {
+                targetCtx.strokeStyle = '#dc2626';
+                targetCtx.lineWidth = 2;
+                [-0.22, 0.22].forEach(ex => {
+                    const cx = ex * radius + eyeOffsetX;
+                    const cy = -radius * 0.14;
+                    targetCtx.beginPath();
+                    targetCtx.moveTo(cx - 4, cy - 4);
+                    targetCtx.lineTo(cx + 4, cy + 4);
+                    targetCtx.moveTo(cx + 4, cy - 4);
+                    targetCtx.lineTo(cx - 4, cy + 4);
+                    targetCtx.stroke();
+                });
+            } else {
+                targetCtx.fillStyle = '#1e293b';
+                targetCtx.beginPath();
+                targetCtx.arc(-radius * 0.2 + eyeOffsetX, -radius * 0.14, radius * 0.07, 0, Math.PI * 2);
+                targetCtx.arc(radius * 0.2 + eyeOffsetX, -radius * 0.14, radius * 0.07, 0, Math.PI * 2);
+                targetCtx.fill();
+            }
+
+            // 입 모양
+            targetCtx.strokeStyle = '#7f1d1d';
+            targetCtx.lineWidth = 2;
+            targetCtx.beginPath();
+            if (isHappy) {
+                // 치료 후 활짝 웃는 입
+                targetCtx.arc(eyeOffsetX, radius * 0.02, radius * 0.18, 0.1 * Math.PI, 0.9 * Math.PI);
+            } else if (hits > 0 || isStunned) {
+                // 맞아서 놀란/울상 입
+                targetCtx.arc(eyeOffsetX, radius * 0.12, radius * 0.14, Math.PI * 1.1, Math.PI * 1.9);
+            } else {
+                targetCtx.arc(eyeOffsetX, radius * 0.05, radius * 0.14, 0.15 * Math.PI, 0.85 * Math.PI);
+            }
+            targetCtx.stroke();
+
+            // 이마 혹(Bump) 렌더링 - 치료 완료(hasBandage) 상태가 아닐 때만 표시
+            if (hits > 0 && !hasBandage) {
+                const bumpSize = Math.min(radius * 1.05, radius * 0.22 + hits * (radius * 0.085));
+                const bumpY = -radius * 0.56 - bumpSize * 0.45;
+
+                const grad = targetCtx.createRadialGradient(0, bumpY, bumpSize * 0.1, 0, bumpY, bumpSize);
+                grad.addColorStop(0, '#fca5a5');
+                grad.addColorStop(0.6, '#ef4444');
+                grad.addColorStop(1, '#991b1b');
+
+                targetCtx.fillStyle = grad;
+                targetCtx.beginPath();
+                targetCtx.arc(0, bumpY, bumpSize, 0, Math.PI * 2);
+                targetCtx.fill();
+
+                targetCtx.fillStyle = 'rgba(255,255,255,0.65)';
+                targetCtx.beginPath();
+                targetCtx.arc(-bumpSize * 0.3, bumpY - bumpSize * 0.3, bumpSize * 0.22, 0, Math.PI * 2);
+                targetCtx.fill();
+
+                if (hits >= 3) {
+                    targetCtx.font = `bold ${Math.max(11, radius * 0.42)}px sans-serif`;
+                    targetCtx.fillText('💢', bumpSize * 0.65, bumpY);
+                }
+            }
+
+            // 병원 치료 완료 후 이마 X자 반창고 렌더링
+            if (hasBandage) {
+                targetCtx.save();
+                targetCtx.translate(0, -radius * 0.42);
+                targetCtx.fillStyle = '#fde68a';
+                targetCtx.strokeStyle = '#d97706';
+                targetCtx.lineWidth = 1.5;
+
+                targetCtx.rotate(0.45);
+                targetCtx.beginPath();
+                targetCtx.roundRect(-radius * 0.26, -radius * 0.08, radius * 0.52, radius * 0.16, 3);
+                targetCtx.fill();
+                targetCtx.stroke();
+
+                targetCtx.rotate(-0.9);
+                targetCtx.beginPath();
+                targetCtx.roundRect(-radius * 0.26, -radius * 0.08, radius * 0.52, radius * 0.16, 3);
+                targetCtx.fill();
+                targetCtx.stroke();
+                targetCtx.restore();
+            }
+
+            // 상단 이름표
+            if (label) {
+                const tagY = -radius * 1.05 - (!hasBandage ? Math.min(26, hits * 3.2) : 0);
+                targetCtx.font = 'bold 12px "Jua", sans-serif';
+                const textW = targetCtx.measureText(label).width + 10;
+                targetCtx.fillStyle = 'rgba(15, 23, 42, 0.8)';
+                targetCtx.beginPath();
+                targetCtx.roundRect(-textW / 2, tagY - 12, textW, 17, 6);
+                targetCtx.fill();
+
+                targetCtx.fillStyle = '#fde047';
+                targetCtx.textAlign = 'center';
+                targetCtx.fillText(label, 0, tagY + 1);
+            }
+
+            targetCtx.restore();
+        }
+
+        // 시작 화면 미리보기 캔버스 그리기
+        function renderStartPreviews() {
+            const p1Canvas = document.getElementById('preview-p1');
+            if (p1Canvas) {
+                const c1 = p1Canvas.getContext('2d');
+                c1.clearRect(0, 0, p1Canvas.width, p1Canvas.height);
+                drawHunterPortrait(c1, 'p1', p1Canvas.width / 2, p1Canvas.height * 0.6, 22, { facing: 1, swingProgress: 0.18 });
+            }
+            const p2Canvas = document.getElementById('preview-p2');
+            if (p2Canvas) {
+                const c2 = p2Canvas.getContext('2d');
+                c2.clearRect(0, 0, p2Canvas.width, p2Canvas.height);
+                drawHunterPortrait(c2, 'p2', p2Canvas.width / 2, p2Canvas.height * 0.6, 22, { facing: -1, swingProgress: 0.18 });
+            }
+
+            Object.keys(TARGET_DEFS).forEach(key => {
+                const pCanvas = document.getElementById(`preview-${key}`);
+                if (!pCanvas) return;
+                const pCtx = pCanvas.getContext('2d');
+                pCtx.clearRect(0, 0, pCanvas.width, pCanvas.height);
+                drawTargetPortrait(pCtx, key, pCanvas.width / 2, pCanvas.height * 0.6, 20, { facing: 1 });
+            });
+        }
+
+        /**
+         * ============================================================================
+         * 5. 미로 충돌 판정 및 슬라이드 이동 유틸리티
+         * ============================================================================
+         */
+        function getTileMetrics() {
+            const tileW = canvas.width / MAZE_COLS;
+            const tileH = canvas.height / MAZE_ROWS;
+            return { tileW, tileH, size: Math.min(tileW, tileH) };
+        }
+
+        function isWallAtPixel(px, py, radius) {
+            const { tileW, tileH } = getTileMetrics();
+            const margin = radius * 0.62;
+            const points = [
+                { x: px - margin, y: py - margin },
+                { x: px + margin, y: py - margin },
+                { x: px - margin, y: py + margin },
+                { x: px + margin, y: py + margin }
+            ];
+
+            for (const pt of points) {
+                const col = Math.floor(pt.x / tileW);
+                const row = Math.floor(pt.y / tileH);
+                if (row < 0 || row >= MAZE_ROWS || col < 0 || col >= MAZE_COLS) return true;
+                if (MAZE_GRID[row][col] === 1) return true;
+            }
+            return false;
+        }
+
+        function moveEntityWithSlide(entity, dx, dy) {
+            const { size } = getTileMetrics();
+            const radius = size * 0.36;
+
+            if (dx !== 0 && !isWallAtPixel(entity.x + dx, entity.y, radius)) {
+                entity.x += dx;
+            }
+            if (dy !== 0 && !isWallAtPixel(entity.x, entity.y + dy, radius)) {
+                entity.y += dy;
+            }
+
+            if (dx > 0.05) entity.facing = 1;
+            if (dx < -0.05) entity.facing = -1;
+            if (Math.abs(dx) > 0.01 || Math.abs(dy) > 0.01) {
+                entity.walkCycle += 0.22;
+            }
+        }
+
+        /**
+         * ============================================================================
+         * 6. 게임 초기화 및 타격 판정 (플레이어는 무적 헌터, 타겟 3명만 피격)
+         * ============================================================================
+         */
+        function initGame() {
+            sfx.init();
+            resizeCanvas();
+
+            const { tileW, tileH } = getTileMetrics();
+            state.timeRemaining = GAME_DURATION_SECONDS;
+            state.particles = [];
+            state.fartClouds = [];
+            state.endingReason = 'TIME_UP';
+            state.endingData = null;
+
+            // 플레이어 헌터 생성 (1인용이면 P1만, 2인용이면 P1 + P2)
+            const activeHunterKeys = state.mode === '2P' ? ['p1', 'p2'] : ['p1'];
+            state.players = activeHunterKeys.map(key => {
+                const def = HUNTER_DEFS[key];
+                return {
+                    id: key,
+                    name: def.name,
+                    x: (def.spawn.col + 0.5) * tileW,
+                    y: (def.spawn.row + 0.5) * tileH,
+                    facing: key === 'p1' ? 1 : -1,
+                    walkCycle: 0,
+                    score: 0,
+                    swingTimer: 0,
+                    swingCooldown: 0,
+                    fartCooldown: 0,
+                    mineInvulnTimer: 0
+                };
+            });
+
+            // 도망다니는 타겟 3인방 생성
+            state.targets = Object.keys(TARGET_DEFS).map(key => {
+                const def = TARGET_DEFS[key];
+                return {
+                    id: key,
+                    name: def.name,
+                    x: (def.spawn.col + 0.5) * tileW,
+                    y: (def.spawn.row + 0.5) * tileH,
+                    facing: 1,
+                    walkCycle: 0,
+                    hitsReceived: 0,
+                    stunTimer: 0,
+                    aiDir: { x: 1, y: 0 },
+                    aiDecisionTimer: 0
+                };
+            });
+
+            // 사라졌다 나타나는 깜빡이 지뢰 초기화
+            state.mines = MINE_SPOTS.map((spot, idx) => ({
+                id: idx,
+                x: (spot.col + 0.5) * tileW,
+                y: (spot.row + 0.5) * tileH,
+                cycleTimer: (idx * 1.1) % 6.0, // 지뢰마다 등장 타이밍을 다르게 설정
+                visible: idx % 2 === 0,
+                cooldown: 0
+            }));
+
+            state.phase = 'PLAYING';
+            document.getElementById('start-screen').classList.add('hidden');
+            document.getElementById('result-screen').classList.add('hidden');
+            document.getElementById('hud').classList.remove('hidden');
+
+            if ('ontouchstart' in window || navigator.maxTouchPoints > 0) {
+                document.getElementById('touch-controls').classList.remove('hidden');
+            }
+
+            updateHUD();
+            state.lastTimestamp = performance.now();
+            requestAnimationFrame(gameLoop);
+        }
+
+        // 50,000점 도달 여부 체크 (달성 시 즉시 경기 종료 후 병원 이송)
+        function checkScoreWinCondition() {
+            if (state.phase !== 'PLAYING') return false;
+            const winner = state.players.find(p => p.score >= TARGET_WIN_SCORE);
+            if (winner) {
+                state.endingReason = 'SCORE_50K';
+                startHospitalEndingSequence();
+                return true;
+            }
+            return false;
+        }
+
+        // 플레이어가 방귀 폭탄 설치 (5초간 유지, 타겟이 건드리면 +3,000점)
+        function triggerFartBomb(player) {
+            if (state.phase !== 'PLAYING') return;
+            if (player.fartCooldown > 0) return;
+
+            player.fartCooldown = 1.5; // 방귀 스킬 재사용 대기시간 1.5초
+            sfx.playFart();
+
+            const { size } = getTileMetrics();
+            // 플레이어 등 뒤쪽에 방귀 구름 생성
+            const fartX = player.x - player.facing * (size * 0.35);
+            const fartY = player.y + size * 0.1;
+
+            state.fartClouds.push({
+                ownerId: player.id,
+                ownerName: player.name,
+                x: fartX,
+                y: fartY,
+                duration: 5.0, // 5초 동안 지속
+                hitTargetIds: new Set() // 한 방귀 폭탄당 각 캐릭터 1회씩 적중
+            });
+
+            state.particles.push({
+                x: fartX,
+                y: fartY - size * 0.45,
+                text: `${player.name} 뿡~! 방귀폭탄!`,
+                color: '#84cc16',
+                life: 0.9
+            });
+        }
+
+        // 플레이어가 뿅망치를 휘둘러 도망자 3명을 때리는 판정
+        function triggerSwing(attacker) {
+            if (state.phase !== 'PLAYING') return;
+            if (attacker.swingCooldown > 0) return;
+
+            attacker.swingTimer = 0.26;
+            attacker.swingCooldown = 0.35; // 경쾌한 연타가 가능하도록 쿨타임 단축
+            sfx.playSwing();
+
+            const { size } = getTileMetrics();
+            const reach = size * 1.25; // 넉넉한 타격 판정 범위
+            const hitCenterX = attacker.x + attacker.facing * (size * 0.45);
+            const hitCenterY = attacker.y;
+
+            let hitSomeone = false;
+
+            state.targets.forEach(target => {
+                if (target.stunTimer > 0) return;
+
+                const dist = Math.hypot(target.x - hitCenterX, target.y - hitCenterY);
+                const distBody = Math.hypot(target.x - attacker.x, target.y - attacker.y);
+
+                if (dist <= reach || distBody <= size * 0.95) {
+                    hitSomeone = true;
+                    attacker.score += POINTS_PER_HIT;
+                    target.hitsReceived += 1;
+                    target.stunTimer = 0.75; // 짧게 기절 후 다시 도주
+
+                    const angle = Math.atan2(target.y - attacker.y, target.x - attacker.x);
+                    moveEntityWithSlide(target, Math.cos(angle) * size * 0.35, Math.sin(angle) * size * 0.35);
+
+                    state.particles.push({
+                        x: target.x,
+                        y: target.y - size * 0.55,
+                        text: `${attacker.name} 뿅! +1,000점`,
+                        color: attacker.id === 'p1' ? '#60a5fa' : '#f87171',
+                        life: 1.0
+                    });
+                }
+            });
+
+            if (hitSomeone) {
+                sfx.playBonk();
+                updateHUD();
+                checkScoreWinCondition();
+            }
+        }
+
+        // 상단 HUD 점수판 갱신
+        function updateHUD() {
+            const mins = Math.floor(Math.max(0, state.timeRemaining) / 60);
+            const secs = Math.floor(Math.max(0, state.timeRemaining) % 60);
+            document.getElementById('timer-display').textContent =
+                `${String(mins).padStart(2, '0')}:${String(secs).padStart(2, '0')}`;
+
+            const board = document.getElementById('scoreboard');
+
+            // 플레이어 점수 배지
+            const playerHtml = state.players.map(p => {
+                const badgeBg = p.id === 'p1' ? 'bg-blue-600' : 'bg-rose-600';
+                return `
+                    <div class="flex items-center gap-1.5 bg-slate-800 px-2.5 py-1 rounded-xl border-2 ${p.id === 'p1' ? 'border-blue-500' : 'border-rose-500'} text-xs sm:text-sm">
+                        <span class="${badgeBg} text-white px-1.5 py-0.5 rounded text-[11px] font-bold">${p.name}</span>
+                        <span class="text-amber-300 font-black">${p.score.toLocaleString()}점</span>
+                    </div>
+                `;
+            }).join('');
+
+            // 도망자 3인방 이마 혹 현황 요약
+            const targetHtml = state.targets.map(t => `
+                <div class="flex items-center gap-1 bg-slate-800/80 px-2 py-1 rounded-xl border border-slate-700 text-xs">
+                    <span class="text-slate-200">${t.name}</span>
+                    <span class="text-rose-400 font-bold">혹:${t.hitsReceived}</span>
+                </div>
+            `).join('');
+
+            board.innerHTML = playerHtml + targetHtml;
+        }
+
+        /**
+         * ============================================================================
+         * 7. 매 프레임 업데이트 (플레이어 이동 + 적당한 난이도의 도망자 AI)
+         * ============================================================================
+         */
+        function update(dt) {
+            if (state.phase === 'PLAYING') {
+                state.timeRemaining -= dt;
+                if (state.timeRemaining <= 0) {
+                    state.timeRemaining = 0;
+                    state.endingReason = 'TIME_UP';
+                    updateHUD();
+                    startHospitalEndingSequence();
+                    return;
+                }
+                updateHUD();
+
+                const { size } = getTileMetrics();
+                const playerSpeed = size * 3.45; // 플레이어는 빠르고 경쾌하게 이동
+                const aiTargetSpeed = size * 2.15; // AI는 플레이어보다 적당히 느려서 잡기 쉬움!
+
+                // 0) 사라졌다 나타나는 지뢰 상태 업데이트 (3.2초 보임 -> 2.8초 숨음 반복)
+                state.mines.forEach(mine => {
+                    if (mine.cooldown > 0) {
+                        mine.cooldown = Math.max(0, mine.cooldown - dt);
+                        mine.visible = false;
+                        return;
+                    }
+                    mine.cycleTimer = (mine.cycleTimer + dt) % 6.0;
+                    mine.visible = mine.cycleTimer < 3.2;
+                });
+
+                // 1) 플레이어 헌터 업데이트 (무적, 맞지 않음 / 단, 지뢰를 밟으면 -5,000점)
+                state.players.forEach(p => {
+                    if (p.swingTimer > 0) p.swingTimer = Math.max(0, p.swingTimer - dt);
+                    if (p.swingCooldown > 0) p.swingCooldown = Math.max(0, p.swingCooldown - dt);
+                    if (p.fartCooldown > 0) p.fartCooldown = Math.max(0, p.fartCooldown - dt);
+                    if (p.mineInvulnTimer > 0) p.mineInvulnTimer = Math.max(0, p.mineInvulnTimer - dt);
+
+                    let vx = 0, vy = 0;
+                    if (p.id === 'p1') {
+                        if (state.mode === '1P') {
+                            if (state.keys['ArrowUp'] || state.keys['KeyW'] || state.touchDir === 'up') vy -= 1;
+                            if (state.keys['ArrowDown'] || state.keys['KeyS'] || state.touchDir === 'down') vy += 1;
+                            if (state.keys['ArrowLeft'] || state.keys['KeyA'] || state.touchDir === 'left') vx -= 1;
+                            if (state.keys['ArrowRight'] || state.keys['KeyD'] || state.touchDir === 'right') vx += 1;
+                        } else {
+                            if (state.keys['KeyW']) vy -= 1;
+                            if (state.keys['KeyS']) vy += 1;
+                            if (state.keys['KeyA']) vx -= 1;
+                            if (state.keys['KeyD']) vx += 1;
+                        }
+                    } else if (p.id === 'p2') {
+                        if (state.keys['ArrowUp']) vy -= 1;
+                        if (state.keys['ArrowDown']) vy += 1;
+                        if (state.keys['ArrowLeft']) vx -= 1;
+                        if (state.keys['ArrowRight']) vx += 1;
+                    }
+
+                    if (vx !== 0 || vy !== 0) {
+                        const len = Math.hypot(vx, vy);
+                        moveEntityWithSlide(p, (vx / len) * playerSpeed * dt, (vy / len) * playerSpeed * dt);
+                    }
+
+                    // 활성화된 지뢰 접촉 판정 (-5,000점)
+                    if (p.mineInvulnTimer <= 0) {
+                        for (const mine of state.mines) {
+                            if (!mine.visible || mine.cooldown > 0) continue;
+                            const distToMine = Math.hypot(p.x - mine.x, p.y - mine.y);
+                            if (distToMine < size * 0.46) {
+                                p.score -= PENALTY_MINE; // 점수 5,000점 마이너스
+                                p.mineInvulnTimer = 1.5;
+                                mine.visible = false;
+                                mine.cooldown = 4.0; // 터진 지뢰는 4초 뒤 다시 등장
+                                sfx.playExplosion();
+
+                                state.particles.push({
+                                    x: mine.x,
+                                    y: mine.y - size * 0.4,
+                                    text: `💥 쾅! ${p.name} -5,000점!`,
+                                    color: '#f43f5e',
+                                    life: 1.3
+                                });
+                                updateHUD();
+                                break;
+                            }
+                        }
+                    }
+                });
+
+                // 2) 도망자 AI 3인방 업데이트 & 방귀 폭탄 접촉 판정
+                state.targets.forEach(t => {
+                    if (t.stunTimer > 0) {
+                        t.stunTimer = Math.max(0, t.stunTimer - dt);
+                    } else {
+                        updateRelaxedTargetAI(t, dt, aiTargetSpeed);
+                    }
+
+                    // 5초 지속 방귀 폭탄에 닿았는지 확인 (+3,000점)
+                    for (const fart of state.fartClouds) {
+                        if (fart.hitTargetIds.has(t.id)) continue;
+                        const distToFart = Math.hypot(t.x - fart.x, t.y - fart.y);
+                        if (distToFart < size * 0.78) {
+                            fart.hitTargetIds.add(t.id);
+                            t.hitsReceived += 1;
+                            t.stunTimer = 0.85;
+
+                            const owner = state.players.find(pl => pl.id === fart.ownerId);
+                            if (owner) {
+                                owner.score += POINTS_PER_FART;
+                            }
+                            sfx.playBonk();
+
+                            state.particles.push({
+                                x: t.x,
+                                y: t.y - size * 0.6,
+                                text: `💨 방귀 직격! ${fart.ownerName} +3,000점!`,
+                                color: '#a3e635',
+                                life: 1.25
+                            });
+                            updateHUD();
+                            if (checkScoreWinCondition()) return;
+                        }
+                    }
+                });
+
+                // 2-1) 방귀 구름 5초 타이머 감소
+                state.fartClouds.forEach(fart => {
+                    fart.duration -= dt;
+                });
+                state.fartClouds = state.fartClouds.filter(fart => fart.duration > 0);
+
+                // 3) 타격 파티클 업데이트
+                state.particles.forEach(p => {
+                    p.y -= 35 * dt;
+                    p.life -= dt * 1.1;
+                });
+                state.particles = state.particles.filter(p => p.life > 0);
+
+            } else if (state.phase === 'ENDING_AMBULANCE') {
+                updateAmbulanceStage(dt);
+            } else if (state.phase === 'ENDING_HOSPITAL') {
+                updateHospitalStage(dt);
+            }
+        }
+
+        // 적당한 난이도의 도망자 AI: 플레이어가 아주 가까이 왔을 때만 반응하고 가끔 우왕좌왕함
+        function updateRelaxedTargetAI(ai, dt, speed) {
+            const { size } = getTileMetrics();
+            ai.aiDecisionTimer -= dt;
+
+            const prevX = ai.x;
+            const prevY = ai.y;
+            moveEntityWithSlide(ai, ai.aiDir.x * speed * dt, ai.aiDir.y * speed * dt);
+
+            const movedDist = Math.hypot(ai.x - prevX, ai.y - prevY);
+
+            // 벽에 부딪히거나 결정 주기가 되었을 때만 방향 변경
+            if (ai.aiDecisionTimer <= 0 || movedDist < speed * dt * 0.25) {
+                ai.aiDecisionTimer = 0.8 + Math.random() * 0.9; // 반응 속도를 느긋하게 설정
+
+                const dirs = [
+                    { x: 1, y: 0 }, { x: -1, y: 0 },
+                    { x: 0, y: 1 }, { x: 0, y: -1 }
+                ];
+
+                // 가장 가까운 플레이어 찾기
+                let nearestPlayer = null;
+                let minDist = Infinity;
+                state.players.forEach(p => {
+                    const d = Math.hypot(p.x - ai.x, p.y - ai.y);
+                    if (d < minDist) {
+                        minDist = d;
+                        nearestPlayer = p;
+                    }
+                });
+
+                // 55%는 단순 랜덤 산책, 45%만 플레이어 반대 방향으로 도망 (너무 완벽히 도망치지 않음)
+                const shouldEvade = nearestPlayer && minDist < size * 4.2 && Math.random() < 0.45;
+                const validDirs = dirs.filter(d =>
+                    !isWallAtPixel(ai.x + d.x * size * 0.5, ai.y + d.y * size * 0.5, size * 0.34)
+                );
+
+                if (validDirs.length > 0) {
+                    if (shouldEvade) {
+                        validDirs.sort((a, b) => {
+                            const distA = Math.hypot(nearestPlayer.x - (ai.x + a.x * size), nearestPlayer.y - (ai.y + a.y * size));
+                            const distB = Math.hypot(nearestPlayer.x - (ai.x + b.x * size), nearestPlayer.y - (ai.y + b.y * size));
+                            return distB - distA;
+                        });
+                        ai.aiDir = validDirs[0];
+                    } else {
+                        ai.aiDir = validDirs[Math.floor(Math.random() * validDirs.length)];
+                    }
+                }
+            }
+        }
+
+        /**
+         * ============================================================================
+         * 8. 2단계 엔딩 시퀀스:
+         *    1단계(ENDING_AMBULANCE): 왕혹 난 캐릭터 구급차 탑승 & 병원 이송
+         *    2단계(ENDING_HOSPITAL): '뿅망치 종합병원'에서 치료 후 완치 퇴원!
+         * ============================================================================
+         */
+        function startHospitalEndingSequence() {
+            state.phase = 'ENDING_AMBULANCE';
+            sfx.playSiren();
+
+            // 가장 많이 맞은 타겟 캐릭터 선정
+            const sortedTargets = [...state.targets].sort((a, b) => b.hitsReceived - a.hitsReceived);
+            const victim = sortedTargets[0];
+            // 엔딩 연출을 위해 혹 크기를 최소 6단계 이상으로 강조
+            const displayHits = Math.max(victim.hitsReceived, 6);
+
+            // 최고 득점 플레이어 선정
+            const sortedPlayers = [...state.players].sort((a, b) => b.score - a.score);
+
+            state.endingData = {
+                victim,
+                originalHits: victim.hitsReceived,
+                displayHits,
+                sortedTargets,
+                sortedPlayers,
+                // 구급차 단계 변수
+                ambX: -180,
+                ambStage: 'ARRIVING', // 'ARRIVING' -> 'LOADING' -> 'LEAVING'
+                victimLoaded: false,
+                timer: 0,
+                // 병원 퇴원 단계 변수
+                hospStage: 'AMBULANCE_DROP', // 'AMBULANCE_DROP' -> 'TREATING' -> 'DISCHARGED'
+                hospAmbX: -160,
+                victimX: 0,
+                victimY: 0,
+                isCured: false
+            };
+        }
+
+        // 1단계: 미로에서 구급차에 실려 출발
+        function updateAmbulanceStage(dt) {
+            const ed = state.endingData;
+            ed.timer += dt;
+            const centerX = canvas.width * 0.5;
+
+            if (ed.ambStage === 'ARRIVING') {
+                ed.ambX += (centerX - ed.ambX) * Math.min(1, dt * 4.5);
+                if (Math.abs(ed.ambX - centerX) < 8) {
+                    ed.ambStage = 'LOADING';
+                    ed.timer = 0;
+                }
+            } else if (ed.ambStage === 'LOADING') {
+                ed.victim.x += (ed.ambX - ed.victim.x) * Math.min(1, dt * 5);
+                ed.victim.y += (canvas.height * 0.55 - ed.victim.y) * Math.min(1, dt * 5);
+                if (ed.timer > 1.0) {
+                    ed.victimLoaded = true;
+                    ed.ambStage = 'LEAVING';
+                    ed.timer = 0;
+                }
+            } else if (ed.ambStage === 'LEAVING') {
+                ed.ambX += canvas.width * 0.85 * dt;
+                if (ed.ambX > canvas.width + 220) {
+                    // 2단계 병원 장면으로 전환!
+                    state.phase = 'ENDING_HOSPITAL';
+                    ed.hospStage = 'AMBULANCE_DROP';
+                    ed.hospAmbX = -150;
+                    ed.timer = 0;
+                }
+            }
+        }
+
+        // 2단계: 병원 도착 -> 내부 치료(얼음찜질/붕대) -> 반창고 붙이고 완치 퇴원!
+        function updateHospitalStage(dt) {
+            const ed = state.endingData;
+            ed.timer += dt;
+            const doorX = canvas.width * 0.5;
+            const groundY = canvas.height * 0.76;
+
+            if (ed.hospStage === 'AMBULANCE_DROP') {
+                // 구급차가 병원 정문 앞까지 도착 후 캐릭터 하차
+                ed.hospAmbX += (doorX - 110 - ed.hospAmbX) * Math.min(1, dt * 4.5);
+                if (ed.timer > 1.1) {
+                    ed.hospStage = 'TREATING';
+                    ed.timer = 0;
+                }
+            } else if (ed.hospStage === 'TREATING') {
+                // 병원 문이 닫히고 치료 이펙트 진행 (2.2초간)
+                if (ed.timer > 2.2) {
+                    ed.hospStage = 'DISCHARGED';
+                    ed.isCured = true;
+                    ed.victimX = doorX;
+                    ed.victimY = groundY - 12;
+                    ed.timer = 0;
+                    sfx.playHeal(); // 치료 완료 팡파르!
+                }
+            } else if (ed.hospStage === 'DISCHARGED') {
+                // 치료를 마치고 반창고 붙인 채 당당하게 걸어 나옴
+                ed.victimX += canvas.width * 0.16 * dt;
+                ed.victimY = groundY + Math.abs(Math.sin(ed.timer * 9)) * -6;
+                if (ed.timer > 2.5) {
+                    showResultModal();
+                }
+            }
+        }
+
+        function showResultModal() {
+            state.phase = 'RESULT';
+            const { victim, originalHits, sortedTargets, sortedPlayers } = state.endingData;
+
+            const subtitleEl = document.getElementById('result-subtitle');
+            if (state.endingReason === 'SCORE_50K') {
+                subtitleEl.textContent = '🎉 50,000점 돌파! 조기 승리 종료!';
+            } else {
+                subtitleEl.textContent = '⏱️ 5분 경기 종료!';
+            }
+
+            if (state.mode === '2P') {
+                const p1 = sortedPlayers.find(p => p.id === 'p1');
+                const p2 = sortedPlayers.find(p => p.id === 'p2');
+                if (p1.score === p2.score) {
+                    document.getElementById('winner-title').textContent = `🤝 무승부! (${p1.score.toLocaleString()}점)`;
+                } else {
+                    const top = sortedPlayers[0];
+                    document.getElementById('winner-title').textContent = `🏆 ${top.name} 승리!`;
+                }
+            } else {
+                document.getElementById('winner-title').textContent = `🏆 최종 점수: ${sortedPlayers[0].score.toLocaleString()}점!`;
+            }
+
+            document.getElementById('victim-name').textContent = `${victim.name} (총 ${originalHits}회 피격)`;
+
+            // 플레이어 순위표 렌더링
+            const rankContainer = document.getElementById('final-rankings');
+            rankContainer.innerHTML = sortedPlayers.map((p, idx) => {
+                const badge = p.id === 'p1' ? 'bg-blue-600' : 'bg-rose-600';
+                const medal = idx === 0 ? '🥇' : '🥈';
+                return `
+                    <div class="flex items-center justify-between p-3 rounded-2xl ${idx === 0 ? 'bg-amber-100 border-2 border-amber-400' : 'bg-slate-100'}">
+                        <div class="flex items-center gap-2">
+                            <span class="text-xl">${medal}</span>
+                            <span class="${badge} text-white text-xs px-2 py-0.5 rounded-full font-bold">${p.name}</span>
+                        </div>
+                        <div class="font-black text-lg text-slate-900">${p.score.toLocaleString()}점</div>
+                    </div>
+                `;
+            }).join('');
+
+            // 도망자 3인방 피격 요약
+            const targetSummary = document.getElementById('target-summary');
+            targetSummary.innerHTML = sortedTargets.map(t => {
+                const isMostHit = t.id === victim.id;
+                return `
+                    <div class="p-2 rounded-xl border ${isMostHit ? 'bg-rose-50 border-rose-300' : 'bg-slate-50 border-slate-200'}">
+                        <div class="font-bold text-slate-800 text-xs sm:text-sm">${t.name}</div>
+                        <div class="text-rose-600 font-black text-sm">${t.hitsReceived}회 맞음</div>
+                        ${isMostHit ? '<div class="text-[10px] text-emerald-700 font-bold mt-0.5">🏥 완치 퇴원!</div>' : ''}
+                    </div>
+                `;
+            }).join('');
+
+            document.getElementById('result-screen').classList.remove('hidden');
+        }
+
+        /**
+         * ============================================================================
+         * 9. 메인 캔버스 렌더링 (미로 / 구급차 이송 / 병원 치료 및 퇴원 장면)
+         * ============================================================================
+         */
+        function render() {
+            ctx.clearRect(0, 0, canvas.width, canvas.height);
+
+            // 2단계 병원 장면일 때는 별도 병원 배경 렌더링
+            if (state.phase === 'ENDING_HOSPITAL' && state.endingData) {
+                drawHospitalScene(state.endingData);
+                return;
+            }
+
+            const { tileW, tileH, size } = getTileMetrics();
+
+            // 1) 미로 바닥 및 벽돌 벽 렌더링
+            for (let r = 0; r < MAZE_ROWS; r++) {
+                for (let c = 0; c < MAZE_COLS; c++) {
+                    const x = c * tileW;
+                    const y = r * tileH;
+
+                    if (MAZE_GRID[r][c] === 0) {
+                        ctx.fillStyle = (r + c) % 2 === 0 ? '#fef3c7' : '#fde68a';
+                        ctx.fillRect(x, y, tileW + 0.5, tileH + 0.5);
+                    } else {
+                        ctx.fillStyle = '#9a3412';
+                        ctx.fillRect(x, y, tileW + 0.5, tileH + 0.5);
+
+                        ctx.fillStyle = '#c2410c';
+                        ctx.fillRect(x + 2, y + 2, tileW - 4, tileH * 0.42);
+
+                        ctx.fillStyle = '#ea580c';
+                        ctx.fillRect(x + 2, y + tileH * 0.52, tileW * 0.45, tileH * 0.4);
+                        ctx.fillRect(x + tileW * 0.52, y + tileH * 0.52, tileW * 0.44, tileH * 0.4);
+
+                        ctx.strokeStyle = '#7c2d12';
+                        ctx.lineWidth = 1.5;
+                        ctx.strokeRect(x, y, tileW, tileH);
+                    }
+                }
+            }
+
+            // 1-1) 사라졌다 나타나는 깜빡이 지뢰 렌더링
+            state.mines.forEach(mine => {
+                if (!mine.visible) return;
+                const blink = Math.floor(performance.now() / 160) % 2 === 0;
+                const r = size * 0.28;
+
+                ctx.save();
+                ctx.translate(mine.x, mine.y);
+
+                // 위험 반경 링
+                ctx.strokeStyle = blink ? 'rgba(239, 68, 68, 0.7)' : 'rgba(251, 191, 36, 0.45)';
+                ctx.lineWidth = 2;
+                ctx.beginPath();
+                ctx.arc(0, 0, r * 1.45, 0, Math.PI * 2);
+                ctx.stroke();
+
+                // 지뢰 본체
+                ctx.fillStyle = '#1e293b';
+                ctx.beginPath();
+                ctx.arc(0, 0, r, 0, Math.PI * 2);
+                ctx.fill();
+
+                // 중앙 경고 LED
+                ctx.fillStyle = blink ? '#ef4444' : '#facc15';
+                ctx.beginPath();
+                ctx.arc(0, 0, r * 0.45, 0, Math.PI * 2);
+                ctx.fill();
+
+                ctx.fillStyle = '#dc2626';
+                ctx.font = 'bold 10px "Jua", sans-serif';
+                ctx.textAlign = 'center';
+                ctx.fillText('지뢰', 0, -r - 4);
+                ctx.restore();
+            });
+
+            // 1-2) 5초 지속 방귀 폭탄 구름 렌더링
+            state.fartClouds.forEach(fart => {
+                const r = size * 0.68;
+                const pulse = Math.sin(performance.now() / 110) * 3;
+                ctx.save();
+                ctx.translate(fart.x, fart.y);
+                ctx.globalAlpha = Math.min(0.88, fart.duration * 0.35 + 0.25);
+
+                // 연두빛 방귀 구름 덩어리
+                ctx.fillStyle = '#84cc16';
+                ctx.beginPath();
+                ctx.arc(0, 0, r * 0.65 + pulse, 0, Math.PI * 2);
+                ctx.arc(-r * 0.42, r * 0.1, r * 0.48, 0, Math.PI * 2);
+                ctx.arc(r * 0.42, r * 0.1, r * 0.48, 0, Math.PI * 2);
+                ctx.arc(0, -r * 0.35, r * 0.45, 0, Math.PI * 2);
+                ctx.fill();
+
+                ctx.globalAlpha = 1;
+                ctx.fillStyle = '#14532d';
+                ctx.font = 'bold 11px "Jua", sans-serif';
+                ctx.textAlign = 'center';
+                ctx.fillText(`💨 ${fart.duration.toFixed(1)}s`, 0, 4);
+                ctx.restore();
+            });
+
+            // 2) 모든 캐릭터(타겟 3명 + 플레이어 헌터) Y좌표 순 정렬 후 그리기
+            const renderList = [
+                ...state.targets.map(t => ({ type: 'TARGET', ent: t })),
+                ...state.players.map(p => ({ type: 'PLAYER', ent: p }))
+            ].sort((a, b) => a.ent.y - b.ent.y);
+
+            renderList.forEach(item => {
+                const { type, ent } = item;
+                if (type === 'TARGET') {
+                    if (state.endingData && state.endingData.victimLoaded && state.endingData.victim.id === ent.id) {
+                        return;
+                    }
+                    const isVictim = state.endingData && state.endingData.victim.id === ent.id;
+                    drawTargetPortrait(ctx, ent.id, ent.x, ent.y, size * 0.44, {
+                        hits: isVictim ? state.endingData.displayHits : ent.hitsReceived,
+                        facing: ent.facing,
+                        walkCycle: ent.walkCycle,
+                        isStunned: ent.stunTimer > 0 || isVictim,
+                        label: ent.name
+                    });
+                } else {
+                    const swingProgress = ent.swingTimer > 0 ? (1 - ent.swingTimer / 0.26) : 0;
+                    drawHunterPortrait(ctx, ent.id, ent.x, ent.y, size * 0.44, {
+                        facing: ent.facing,
+                        walkCycle: ent.walkCycle,
+                        swingProgress,
+                        label: ent.name
+                    });
+                }
+            });
+
+            // 3) 점수 획득 파티클 텍스트
+            state.particles.forEach(p => {
+                ctx.save();
+                ctx.globalAlpha = Math.max(0, p.life);
+                ctx.font = `900 ${Math.round(size * 0.34)}px "Jua", sans-serif`;
+                ctx.textAlign = 'center';
+                ctx.strokeStyle = '#0f172a';
+                ctx.lineWidth = 4;
+                ctx.strokeText(p.text, p.x, p.y);
+                ctx.fillStyle = p.color;
+                ctx.fillText(p.text, p.x, p.y);
+                ctx.restore();
+            });
+
+            // 4) 1단계 엔딩: 구급차 이송 오버레이
+            if (state.phase === 'ENDING_AMBULANCE' && state.endingData) {
+                drawAmbulanceVehicle(state.endingData.ambX, canvas.height * 0.58,
+                    `🚨 삐뽀삐뽀! 왕혹이 난 ${state.endingData.victim.name}, 병원으로 긴급 이송 중! 🚨`);
+            }
+        }
+
+        // 구급차 그래픽 공용 함수
+        function drawAmbulanceVehicle(ax, ay, bannerText) {
+            if (bannerText) {
+                ctx.save();
+                ctx.fillStyle = '#dc2626';
+                ctx.beginPath();
+                ctx.roundRect(canvas.width * 0.1, 20, canvas.width * 0.8, 44, 16);
+                ctx.fill();
+                ctx.strokeStyle = '#ffffff';
+                ctx.lineWidth = 3;
+                ctx.stroke();
+
+                ctx.fillStyle = '#ffffff';
+                ctx.font = 'bold 18px "Jua", sans-serif';
+                ctx.textAlign = 'center';
+                ctx.fillText(bannerText, canvas.width / 2, 48);
+                ctx.restore();
+            }
+
+            const w = 195;
+            const h = 100;
+            ctx.save();
+            ctx.translate(ax, ay);
+
+            ctx.fillStyle = 'rgba(0,0,0,0.3)';
+            ctx.beginPath();
+            ctx.ellipse(0, h * 0.52, w * 0.52, 14, 0, 0, Math.PI * 2);
+            ctx.fill();
+
+            ctx.fillStyle = '#ffffff';
+            ctx.strokeStyle = '#334155';
+            ctx.lineWidth = 3;
+            ctx.beginPath();
+            ctx.roundRect(-w / 2, -h / 2, w * 0.72, h, [14, 4, 4, 14]);
+            ctx.fill();
+            ctx.stroke();
+
+            ctx.fillStyle = '#f8fafc';
+            ctx.beginPath();
+            ctx.roundRect(w * 0.22, -h * 0.22, w * 0.28, h * 0.72, [4, 18, 10, 4]);
+            ctx.fill();
+            ctx.stroke();
+
+            ctx.fillStyle = '#38bdf8';
+            ctx.beginPath();
+            ctx.roundRect(w * 0.26, -h * 0.14, w * 0.19, h * 0.34, 6);
+            ctx.fill();
+
+            ctx.fillStyle = '#ef4444';
+            ctx.fillRect(-w / 2 + 2, 8, w * 0.72 - 4, 13);
+            ctx.fillRect(-42, -32, 12, 32);
+            ctx.fillRect(-52, -22, 32, 12);
+
+            const flash = Math.floor(performance.now() / 140) % 2 === 0;
+            ctx.fillStyle = flash ? '#ef4444' : '#fca5a5';
+            ctx.beginPath();
+            ctx.roundRect(-10, -h / 2 - 13, 24, 13, 5);
+            ctx.fill();
+
+            [-w * 0.26, w * 0.28].forEach(wx => {
+                ctx.fillStyle = '#1e293b';
+                ctx.beginPath();
+                ctx.arc(wx, h * 0.5, 18, 0, Math.PI * 2);
+                ctx.fill();
+                ctx.fillStyle = '#cbd5e1';
+                ctx.beginPath();
+                ctx.arc(wx, h * 0.5, 8, 0, Math.PI * 2);
+                ctx.fill();
+            });
+
+            ctx.restore();
+        }
+
+        // 2단계 엔딩: '뿅망치 종합병원'에서 치료받고 건강하게 퇴원하는 장면
+        function drawHospitalScene(ed) {
+            const W = canvas.width;
+            const H = canvas.height;
+            const groundY = H * 0.78;
+
+            // 1) 맑은 하늘과 병원 앞마당 배경
+            const skyGrad = ctx.createLinearGradient(0, 0, 0, groundY);
+            skyGrad.addColorStop(0, '#bae6fd');
+            skyGrad.addColorStop(1, '#f0f9ff');
+            ctx.fillStyle = skyGrad;
+            ctx.fillRect(0, 0, W, groundY);
+
+            // 뭉게구름
+            ctx.fillStyle = 'rgba(255,255,255,0.85)';
+            ctx.beginPath();
+            ctx.arc(W * 0.18, H * 0.18, 28, 0, Math.PI * 2);
+            ctx.arc(W * 0.23, H * 0.16, 34, 0, Math.PI * 2);
+            ctx.arc(W * 0.28, H * 0.19, 25, 0, Math.PI * 2);
+            ctx.fill();
+
+            // 잔디밭 & 인도
+            ctx.fillStyle = '#86efac';
+            ctx.fillRect(0, groundY, W, H - groundY);
+            ctx.fillStyle = '#e2e8f0';
+            ctx.fillRect(0, groundY, W, (H - groundY) * 0.45);
+
+            // 2) 병원 건물 본체 ('뿅망치 종합병원')
+            const bW = Math.min(340, W * 0.58);
+            const bH = H * 0.54;
+            const bX = W * 0.5 - bW / 2;
+            const bY = groundY - bH;
+
+            ctx.fillStyle = '#ffffff';
+            ctx.strokeStyle = '#94a3b8';
+            ctx.lineWidth = 3;
+            ctx.beginPath();
+            ctx.roundRect(bX, bY, bW, bH, [16, 16, 0, 0]);
+            ctx.fill();
+            ctx.stroke();
+
+            // 병원 간판 & 적십자 마크
+            ctx.fillStyle = '#ef4444';
+            ctx.beginPath();
+            ctx.roundRect(W * 0.5 - 115, bY - 22, 230, 42, 12);
+            ctx.fill();
+            ctx.strokeStyle = '#ffffff';
+            ctx.lineWidth = 2.5;
+            ctx.stroke();
+
+            ctx.fillStyle = '#ffffff';
+            ctx.font = 'bold 18px "Jua", sans-serif';
+            ctx.textAlign = 'center';
+            ctx.fillText('🏥 뿅망치 종합병원', W * 0.5, bY + 5);
+
+            // 병원 창문들
+            ctx.fillStyle = '#bae6fd';
+            const winCols = [bX + 28, bX + bW - 68];
+            const winRows = [bY + 38, bY + 95];
+            winRows.forEach(wy => {
+                winCols.forEach(wx => {
+                    ctx.beginPath();
+                    ctx.roundRect(wx, wy, 40, 34, 6);
+                    ctx.fill();
+                    ctx.strokeStyle = '#64748b';
+                    ctx.lineWidth = 1.5;
+                    ctx.stroke();
+                });
+            });
+
+            // 병원 정문 (자동문)
+            const doorW = 84;
+            const doorH = 88;
+            const doorX = W * 0.5 - doorW / 2;
+            const doorY = groundY - doorH;
+
+            ctx.fillStyle = ed.hospStage === 'DISCHARGED' ? '#fef08a' : '#38bdf8';
+            ctx.strokeStyle = '#334155';
+            ctx.lineWidth = 2.5;
+            ctx.beginPath();
+            ctx.roundRect(doorX, doorY, doorW, doorH, [8, 8, 0, 0]);
+            ctx.fill();
+            ctx.stroke();
+
+            // 문 중앙선
+            ctx.beginPath();
+            ctx.moveTo(W * 0.5, doorY);
+            ctx.lineTo(W * 0.5, groundY);
+            ctx.stroke();
+
+            // 3) 단계별 연출
+            let bannerMsg = '';
+            if (ed.hospStage === 'AMBULANCE_DROP') {
+                bannerMsg = `🚑 ${ed.victim.name}, 병원 응급실 도착!`;
+                drawAmbulanceVehicle(ed.hospAmbX, groundY - 46, null);
+            } else if (ed.hospStage === 'TREATING') {
+                bannerMsg = `💊 얼음찜질 & 특급 연고 치료 중... 혹이 쏙 들어가고 있어요!`;
+                // 병원 건물 주변에 반짝이는 치료 이펙트
+                const pulse = Math.sin(ed.timer * 10) * 6;
+                ctx.font = 'bold 28px sans-serif';
+                ctx.textAlign = 'center';
+                ctx.fillText('💉', W * 0.5 - 55, doorY - 15 + pulse);
+                ctx.fillText('🧊', W * 0.5 + 55, doorY - 15 - pulse);
+                ctx.fillText('💖', W * 0.5, doorY - 35 + pulse);
+            } else if (ed.hospStage === 'DISCHARGED') {
+                bannerMsg = `✨ 치료 완료! ${ed.victim.name}(이)가 반창고를 붙이고 건강하게 퇴원합니다! ✨`;
+                // 반창고 붙이고 웃으며 걸어 나오는 캐릭터 그리기
+                drawTargetPortrait(ctx, ed.victim.id, ed.victimX, ed.victimY, 34, {
+                    hits: 0,
+                    facing: 1,
+                    walkCycle: ed.timer * 8,
+                    hasBandage: true,
+                    isHappy: true,
+                    label: `완치! ${ed.victim.name}`
+                });
+
+                // 축하 반짝이 별
+                ctx.font = '24px sans-serif';
+                ctx.fillText('✨', ed.victimX - 35, ed.victimY - 40);
+                ctx.fillText('🌟', ed.victimX + 35, ed.victimY - 45);
+            }
+
+            // 상단 상황 자막 바
+            ctx.save();
+            ctx.fillStyle = ed.hospStage === 'DISCHARGED' ? '#059669' : '#0284c7';
+            ctx.beginPath();
+            ctx.roundRect(W * 0.1, 18, W * 0.8, 44, 16);
+            ctx.fill();
+            ctx.strokeStyle = '#ffffff';
+            ctx.lineWidth = 3;
+            ctx.stroke();
+
+            ctx.fillStyle = '#ffffff';
+            ctx.font = 'bold 17px "Jua", sans-serif';
+            ctx.textAlign = 'center';
+            ctx.fillText(bannerMsg, W / 2, 46);
+            ctx.restore();
+        }
+
+        function gameLoop(timestamp) {
+            const dt = Math.min(0.05, (timestamp - state.lastTimestamp) / 1000);
+            state.lastTimestamp = timestamp;
+
+            update(dt);
+            render();
+
+            if (state.phase === 'PLAYING' || state.phase === 'ENDING_AMBULANCE' || state.phase === 'ENDING_HOSPITAL') {
+                requestAnimationFrame(gameLoop);
+            }
+        }
+
+        /**
+         * ============================================================================
+         * 10. UI 이벤트 바인딩 (1인용 / 2인용 선택 및 조작)
+         * ============================================================================
+         */
+        function resizeCanvas() {
+            const rect = canvas.parentElement.getBoundingClientRect();
+            canvas.width = rect.width;
+            canvas.height = rect.height;
+            if (state.phase !== 'START') render();
+        }
+
+        window.addEventListener('resize', resizeCanvas);
+
+        const btnMode1P = document.getElementById('mode-1p');
+        const btnMode2P = document.getElementById('mode-2p');
+        const p2PreviewBox = document.getElementById('p2-preview-box');
+        const controlsGuide = document.getElementById('controls-guide');
+
+        btnMode1P.addEventListener('click', () => {
+            state.mode = '1P';
+            btnMode1P.className = 'flex-1 sm:flex-none px-4 py-1.5 rounded-xl text-sm sm:text-base bg-blue-600 text-white font-bold shadow';
+            btnMode2P.className = 'flex-1 sm:flex-none px-4 py-1.5 rounded-xl text-sm sm:text-base bg-slate-200 text-slate-700 font-bold hover:bg-slate-300';
+            p2PreviewBox.classList.add('hidden');
+            controlsGuide.innerHTML = `
+                <span>🔵 <b>1P 이동:</b> 방향키 / WASD</span>
+                <span>🔨 <b>뿅망치:</b> Space / Enter</span>
+                <span>💨 <b>방귀 폭탄(+3,000점):</b> E 또는 F키</span>
+                <span class="text-rose-600 font-bold">💣 지뢰(-5,000점) 주의! 🏆 50,000점 조기 종료!</span>
+            `;
+        });
+
+        btnMode2P.addEventListener('click', () => {
+            state.mode = '2P';
+            btnMode2P.className = 'flex-1 sm:flex-none px-4 py-1.5 rounded-xl text-sm sm:text-base bg-rose-600 text-white font-bold shadow';
+            btnMode1P.className = 'flex-1 sm:flex-none px-4 py-1.5 rounded-xl text-sm sm:text-base bg-slate-200 text-slate-700 font-bold hover:bg-slate-300';
+            p2PreviewBox.classList.remove('hidden');
+            controlsGuide.innerHTML = `
+                <span>🔵 <b>1P:</b> WASD 이동 + Space 망치 + <b>E 방귀</b></span>
+                <span>🔴 <b>2P:</b> 방향키 이동 + Enter 망치 + <b>/ 방귀</b></span>
+                <span class="text-rose-600 font-bold">💣 지뢰(-5,000점) · 🏆 50,000점 조기 종료!</span>
+            `;
+        });
+
+        window.addEventListener('keydown', (e) => {
+            if (['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Space'].includes(e.code)) {
+                e.preventDefault();
+            }
+            state.keys[e.code] = true;
+
+            if (state.phase === 'PLAYING') {
+                if (e.code === 'Space') {
+                    const p1 = state.players.find(p => p.id === 'p1');
+                    if (p1) triggerSwing(p1);
+                }
+                if (e.code === 'Enter' || e.code === 'ShiftRight') {
+                    const target = state.mode === '2P'
+                        ? state.players.find(p => p.id === 'p2')
+                        : state.players.find(p => p.id === 'p1');
+                    if (target) triggerSwing(target);
+                }
+                // 1P 방귀 폭탄 (E 또는 F키)
+                if (e.code === 'KeyE' || e.code === 'KeyF') {
+                    const p1 = state.players.find(p => p.id === 'p1');
+                    if (p1) triggerFartBomb(p1);
+                }
+                // 2P 방귀 폭탄 (Slash '/' 또는 Period '.'키, 1P 단독 모드에선 1P도 사용 가능)
+                if (e.code === 'Slash' || e.code === 'Period') {
+                    const target = state.mode === '2P'
+                        ? state.players.find(p => p.id === 'p2')
+                        : state.players.find(p => p.id === 'p1');
+                    if (target) triggerFartBomb(target);
+                }
+            }
+        });
+
+        window.addEventListener('keyup', (e) => {
+            state.keys[e.code] = false;
+        });
+
+        canvas.addEventListener('mousedown', () => {
+            if (state.phase === 'PLAYING') {
+                const p1 = state.players.find(p => p.id === 'p1');
+                if (p1) triggerSwing(p1);
+            }
+        });
+
+        document.querySelectorAll('.dpad-btn').forEach(btn => {
+            const dir = btn.dataset.dir;
+            btn.addEventListener('touchstart', (e) => {
+                e.preventDefault();
+                state.touchDir = dir;
+            });
+            btn.addEventListener('touchend', (e) => {
+                e.preventDefault();
+                if (state.touchDir === dir) state.touchDir = null;
+            });
+        });
+
+        document.getElementById('btn-touch-hammer').addEventListener('touchstart', (e) => {
+            e.preventDefault();
+            if (state.phase === 'PLAYING') {
+                const p1 = state.players.find(p => p.id === 'p1');
+                if (p1) triggerSwing(p1);
+            }
+        });
+
+        document.getElementById('btn-touch-fart').addEventListener('touchstart', (e) => {
+            e.preventDefault();
+            if (state.phase === 'PLAYING') {
+                const p1 = state.players.find(p => p.id === 'p1');
+                if (p1) triggerFartBomb(p1);
+            }
+        });
+
+        document.getElementById('btn-start').addEventListener('click', initGame);
+        document.getElementById('btn-restart').addEventListener('click', () => {
+            document.getElementById('result-screen').classList.add('hidden');
+            document.getElementById('hud').classList.add('hidden');
+            document.getElementById('start-screen').classList.remove('hidden');
+            state.phase = 'START';
+        });
+
+        document.getElementById('btn-end-early').addEventListener('click', () => {
+            if (state.phase === 'PLAYING') {
+                state.timeRemaining = 0;
+                updateHUD();
+                startHospitalEndingSequence();
+            }
+        });
+
+        window.onload = function () {
+            resizeCanvas();
+            renderStartPreviews();
+        };
+    </script>
+</body>
+</html>
